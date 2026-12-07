@@ -574,6 +574,8 @@ BG, BG2, BG3 = "#1e1e2e", "#2a2a3e", "#16162a"
 ACCENT, ACCENT2 = "#7c6af7", "#5a4fd1"
 FG, FG2, OK, ERRO, AVISO, BTN = "#e0e0f0", "#9999bb", "#50fa7b", "#ff5555", "#f1fa8c", "#3d3d5c"
 KIDS = "#ffb86c"
+VOLUME_MAX = 200          # %; acima de 100 o VLC amplifica (reforço p/ canais com som baixo)
+AVISO_VOL = "#c96a2b"     # barra/rótulo do volume na faixa de reforço
 FONT, FONT_B, FONT_H = ("Segoe UI", 10), ("Segoe UI", 10, "bold"), ("Segoe UI", 12, "bold")
 
 
@@ -791,11 +793,16 @@ def app():
             self._btn(self.ctrl, "⏭", lambda: self.pular(1), font=("Segoe UI", 12)).pack(side=tk.LEFT)
             self.b_mudo = self._btn(self.ctrl, "🔊", self.mudo, font=("Segoe UI", 12))
             self.b_mudo.pack(side=tk.LEFT, padx=(14, 2))
-            self.vol = tk.Scale(self.ctrl, from_=0, to=100, orient="horizontal", showvalue=False, length=130,
-                                bg=BG, fg=FG, troughcolor=BG2, highlightthickness=0, sliderrelief=tk.FLAT,
-                                command=self._volume)
-            self.vol.set(self.est.d["volume"])
+            # até 200%: acima de 100 o VLC amplifica o áudio (reforço para canais com som baixo)
+            self.vol = tk.Scale(self.ctrl, from_=0, to=VOLUME_MAX, orient="horizontal", showvalue=False,
+                                length=170, resolution=5, bg=BG, fg=FG, troughcolor=BG2, highlightthickness=0,
+                                sliderrelief=tk.FLAT, command=self._volume)
             self.vol.pack(side=tk.LEFT)
+            self.lbl_vol = tk.Label(self.ctrl, text="", bg=BG, fg=FG2, font=("Segoe UI", 9), width=12, anchor="w")
+            self.lbl_vol.pack(side=tk.LEFT, padx=(4, 0))
+            for w in (self.vol, self.lbl_vol, self.b_mudo):
+                w.bind("<MouseWheel>", lambda e: self._ajustar_volume(5 if e.delta > 0 else -5))
+            self.vol.set(self.est.d["volume"])
             self.b_fav = self._btn(self.ctrl, "☆ Favoritar", self.favoritar)
             self.b_fav.pack(side=tk.LEFT, padx=(14, 4))
             self._btn(self.ctrl, "⛶ Tela cheia", self.tela_cheia).pack(side=tk.LEFT)
@@ -804,7 +811,9 @@ def app():
 
             for seq, fn in (("<F11>", lambda e: self.tela_cheia()), ("<Escape>", lambda e: self.sair_tela_cheia()),
                             ("<Prior>", lambda e: self.pular(-1)), ("<Next>", lambda e: self.pular(1)),
-                            ("<Control-m>", lambda e: self.mudo())):
+                            ("<Control-m>", lambda e: self.mudo()),
+                            ("<Control-Up>", lambda e: self._ajustar_volume(10)),
+                            ("<Control-Down>", lambda e: self._ajustar_volume(-10))):
                 self.bind(seq, fn)
             self.b_add.config(state=tk.DISABLED if self.v_criancas.get() else tk.NORMAL)
             self.update_idletasks()
@@ -1117,8 +1126,16 @@ def app():
             self._selecionar(self.visiveis[(i + passo) % len(self.visiveis)])
 
         def _volume(self, v):
-            self.player.audio_set_volume(int(float(v)))
-            self.est.d["volume"] = int(float(v))
+            v = max(0, min(VOLUME_MAX, int(float(v))))
+            self.player.audio_set_volume(v)
+            self.est.d["volume"] = v
+            reforco = v > 100
+            self.lbl_vol.config(text=f"{v}%" + ("  reforço" if reforco else ""), fg=AVISO_VOL if reforco else FG2)
+            self.vol.config(troughcolor=AVISO_VOL if reforco else BG2)
+
+        def _ajustar_volume(self, passo):
+            self.vol.set(max(0, min(VOLUME_MAX, int(self.vol.get()) + passo)))   # dispara _volume
+            return "break"
 
         def mudo(self):
             m = not self.player.audio_get_mute()
